@@ -1,0 +1,46 @@
+name: nginx-ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Tests unitaires
+        run: |
+          pip install -r requirements-dev.txt
+          pytest -q
+
+      - name: Generer le certificat
+        run: ./generate-certs.sh localhost
+
+      - name: Demarrer la stack
+        run: docker compose up -d --build
+
+      - name: Attendre que Nginx reponde
+        run: |
+          for i in $(seq 1 30); do
+            curl -skf https://localhost/health && break
+            sleep 2
+          done
+
+      - name: Valider la configuration Nginx
+        run: docker compose exec -T nginx nginx -t
+
+      - name: Verifier la repartition de charge
+        run: |
+          n=$(for i in $(seq 1 9); do curl -sk https://localhost/whoami; echo; sleep 0.3; done | grep -o 'api[0-9]' | sort -u | wc -l)
+          echo "Instances distinctes : $n"
+          [ "$n" -eq 3 ]
+
+      - name: Logs en cas d'echec
+        if: failure()
+        run: docker compose logs
