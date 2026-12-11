@@ -1,0 +1,11 @@
+FROM nginx:stable
+ARG FQDN=localhost
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends openssl \
+ && rm -rf /var/lib/apt/lists/* \
+ && mkdir -p /etc/nginx/certs \
+ && openssl req -x509 -nodes -newkey rsa:2048 -days 365 \
+      -keyout /etc/nginx/certs/selfsigned.key \
+      -out /etc/nginx/certs/selfsigned.crt \
+      -subj "/CN=${FQDN}" -addext "subjectAltName=DNS:${FQDN}"
+COPY nginx/nginx.aci.conf /etc/nginx/nginx.conf
